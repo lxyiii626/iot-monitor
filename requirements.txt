@@ -1,0 +1,13 @@
+# Runtime dependencies for the MQTT cloud-edge monitoring demo.
+# Python 3.13 compatible (pure-Python; no native brokers required).
+gmqtt==0.7.0        # MQTT client (used by edge/cloud clients)
+paho-mqtt>=2.0      # MQTT client library (alternative / compatible)
+flask>=3.0          # web dashboard + REST API + SSE
+pytest>=8.0          # automated tests (Step 9)
+
+# Note: The MQTT broker itself is implemented in broker.py (mqtt_broker.py-free,
+# self-contained, MQTT 3.1.1, QoS 0/1) because:
+#   - Mosquitto is not installed on this machine, and
+#   - gmqtt 0.7.0 is client-only, and
+#   - hbmqtt (the only pure-Python broker) is incompatible with Python 3.13
+#     (uses removed asyncio.coroutine).

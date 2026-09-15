@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>环境监测 · 云边协同监控大屏</title>
+<script src="/static/echarts.min.js"></script>
+<style>
+  :root { --bg:#0f172a; --panel:#1e293b; --txt:#e2e8f0; --accent:#38bdf8; --warn:#f87171; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--txt); font-family: system-ui, "Microsoft YaHei", sans-serif; }
+  header { padding:14px 20px; display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid #334155; flex-wrap:wrap; gap:8px;}
+  header h1 { font-size:18px; margin:0; }
+  .status { font-size:13px; color:#94a3b8; }
+  .status b { color:#4ade80; }
+  .grid { display:grid; grid-template-columns: 2fr 1fr; gap:14px; padding:14px; }
+  .card { background:var(--panel); border-radius:12px; padding:14px; }
+  .charts { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
+  .chart { height:230px; }
+  .side h3 { margin:6px 0 10px; font-size:14px; color:var(--accent); }
+  #log { height:520px; overflow:auto; font-size:12px; line-height:1.6; }
+  .ev { border-bottom:1px solid #334155; padding:6px 0; }
+  .ev.alert { color:var(--warn); }
+  .ev.llm { color:#a78bfa; }
+  .ev.heartbeat { color:#4ade80; }
+  .ev.cmdack { color:#fbbf24; }
+  .controls { margin-top:10px; display:flex; gap:8px; flex-wrap:wrap; }
+  .controls input, .controls select { background:#0f172a; color:var(--txt); border:1px solid #334155; border-radius:8px; padding:6px 8px; }
+  button { background:var(--accent); color:#06283d; border:0; border-radius:8px; padding:7px 12px; cursor:pointer; font-weight:600; }
+  .metrics { display:flex; gap:14px; flex-wrap:wrap; margin-top:8px; }
+  .metric { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:10px 14px; min-width:120px; }
+  .metric .v { font-size:22px; font-weight:700; }
+  .metric .l { font-size:12px; color:#94a3b8; }
+  .modelcard { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:8px 12px; font-size:12px; margin-top:10px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>环境监测 · 基于 MQTT 的云边协同监控系统</h1>
+  <div class="status">
+    边缘节点：
+    <select id="edge" style="background:#0f172a;color:var(--txt);border:1px solid #334155;border-radius:8px;padding:4px 8px"></select>
+    ｜ 连接状态：<b id="conn">连接中…</b> ｜ 设备在线：<span id="online">-</span>
+  </div>
+</header>
+
+<div class="grid">
+  <div class="card">
+    <div class="metrics" id="metrics"></div>
+    <div class="charts" id="charts" style="margin-top:12px"></div>
+  </div>
+  <div class="card side">
+    <h3>实时事件流</h3>
+    <div id="log"></div>
+    <div class="modelcard" id="modelcard">已加载模型：<span id="model">-</span></div>
+    <div class="controls">
+      <select id="dev"><option value="DEV-F01">DEV-F01 风机</option></select>
+      <select id="act"><option value="fan_control">fan_control</option></select>
+      <input id="spd" placeholder="speed(0-100)" value="100" style="width:110px" />
+      <button onclick="sendCmd()">下发指令</button>
+    </div>
+    <div id="cmdresult" style="margin-top:8px;font-size:12px;color:#94a3b8"></div>
+  </div>
+</div>
+
+<script>
+const METRIC_DEFS = [
+  {metric:"temperature", name:"温度", unit:"°C", color:"#38bdf8"},
+  {metric:"humidity", name:"湿度", unit:"%RH", color:"#34d399"},
+  {metric:"light", name:"光照", unit:"lux", color:"#fbbf24"},
+];
+let currentEdge = null;
+const charts = {};
+const series = {};
+
+function buildCharts(){
+  const el = document.getElementById("charts");
+  el.innerHTML = "";
+  for (const k in charts) delete charts[k];
+  for (const k in series) delete series[k];
+  if (typeof echarts === "undefined"){ el.innerHTML = '<div style="color:#f87171;padding:16px">图表库未能加载（/static/echarts.min.js）</div>'; return; }
+  METRIC_DEFS.forEach(m => {
+    const d = document.createElement("div");
+    d.className = "chart";
+    el.appendChild(d);
+    charts[m.metric] = echarts.init(d, "dark");
+    series[m.metric] = [];
+    charts[m.metric].setOption({
+      backgroundColor:"transparent",
+      title:{ text:m.name+" ("+m.unit+")", left:"center", textStyle:{fontSize:13} },
+      grid:{ top:40, bottom:24, left:48, right:16 },
+      xAxis:{ type:"time", axisLabel:{fontSize:10} },
+      yAxis:{ scale:true },
+      series:[{ type:"line", showSymbol:false, smooth:true, lineStyle:{color:m.color}, data:[] }]
+    });
+  });
+}
+function pushPoint(metric, ts, value){
+  if (!charts[metric]) return;
+  series[metric].push([ts, value]);
+  if (series[metric].length > 120) series[metric].shift();
+  charts[metric].setOption({ series:[{ data: series[metric] }] });
+}
+function updateMetrics(latest){
+  const box = document.getElementById("metrics");
+  box.innerHTML = "";
+  // latest keys are edge_id/device_id/metric; pick the metric for the current edge
+  const vals = {};
+  for (const [k, v] of Object.entries(latest||{})){
+    if (currentEdge && !k.startsWith(currentEdge + "/")) continue;
+    const metric = k.split("/")[2];
+    if (metric && METRIC_DEFS.some(d => d.metric === metric)) vals[metric] = v.value;
+  }
+  METRIC_DEFS.forEach(m => {
+    const v = vals[m.metric];
+    const div = document.createElement("div");
+    div.className = "metric";
+    div.innerHTML = `<div class="v">${v==null?"--":v}<span style="font-size:12px"> ${m.unit}</span></div><div class="l">${m.name}</div>`;
+    box.appendChild(div);
+  });
+}
+const logEl = document.getElementById("log");
+function addLog(text, cls){
+  const ev = document.createElement("div");
+  ev.className = "ev " + (cls||"");
+  ev.textContent = "[" + new Date().toLocaleTimeString() + "] " + text;
+  logEl.prepend(ev);
+  while (logEl.childElementCount > 120) logEl.removeChild(logEl.lastChild);
+}
+const lastModel = {};
+function refreshModelCard(){
+  document.getElementById("model").textContent = currentEdge && lastModel[currentEdge] ? lastModel[currentEdge] : "-";
+}
+
+const es = new EventSource("/stream");
+es.onopen = () => { document.getElementById("conn").textContent = "已连接"; document.getElementById("conn").style.color = "#4ade80"; };
+es.onerror = () => { document.getElementById("conn").textContent = "断开"; document.getElementById("conn").style.color = "#f87171"; };
+es.onmessage = (e) => {
+  const ev = JSON.parse(e.data);
+  if (ev.type === "telemetry"){
+    for (const [k,val] of Object.entries(ev.points)){
+      const parts = k.split("/");          // edge_id/device_id/metric
+      if (currentEdge && parts[0] !== currentEdge) continue;
+      const metric = parts[2];
+      if (metric && charts[metric]) pushPoint(metric, new Date(ev.ts).getTime(), val);
+    }
+    fetchLatest();
+  } else if (ev.type === "alert"){
+    addLog("告警: " + (ev.alert.message||"") + " | " + (ev.alert.device_id||""), "alert");
+  } else if (ev.type === "llm_result"){
+    const r = ev.result;
+    if (ev.edge_id) lastModel[ev.edge_id] = r.model;
+    refreshModelCard();
+    addLog("Edge LLM(" + (r.model||"") + "): " + (r.label||"") + " → " + (r.recommendation||""), "llm");
+  } else if (ev.type === "heartbeat"){
+    addLog("心跳: " + ev.edge_id + " " + (ev.status||""), "heartbeat");
+    fetchDevices();
+  } else if (ev.type === "cmdack"){
+    addLog("指令回执: " + ev.command_id + " → " + ev.status, "cmdack");
+  }
+};
+
+function fetchLatest(){
+  fetch("/api/latest" + (currentEdge ? "?edge_id="+encodeURIComponent(currentEdge) : ""))
+    .then(r=>r.json()).then(d=>updateMetrics(d.metrics));
+}
+function fetchDevices(){
+  fetch("/api/devices" + (currentEdge ? "?edge_id="+encodeURIComponent(currentEdge) : ""))
+    .then(r=>r.json()).then(d=>{
+      document.getElementById("online").textContent = d.count;
+      const sel = document.getElementById("dev");
+      [...new Set(d.devices.map(x=>x.device_id))].forEach(id=>{
+        if (![...sel.options].some(o=>o.value===id)){
+          const op = document.createElement("option"); op.value=id; op.textContent=id; sel.appendChild(op);
+        }
+      });
+    });
+}
+function fetchEdges(){
+  fetch("/api/edges").then(r=>r.json()).then(d=>{
+    const sel = document.getElementById("edge");
+    const list = d.edges.map(x=>x.edge_id);
+    list.forEach(id=>{ if (![...sel.options].some(o=>o.value===id)){ const op=document.createElement("option"); op.value=id; op.textContent=id; sel.appendChild(op);} });
+    if (!currentEdge && list.length) { currentEdge = list[0]; sel.value = currentEdge; }
+    buildCharts();
+    fetchLatest(); fetchDevices(); refreshModelCard();
+  });
+}
+document.getElementById("edge").addEventListener("change", (e)=>{
+  currentEdge = e.target.value;
+  buildCharts(); fetchLatest(); fetchDevices(); refreshModelCard();
+});
+function sendCmd(){
+  const dev = document.getElementById("dev").value;
+  const action = document.getElementById("act").value;
+  const speed = Number(document.getElementById("spd").value||0);
+  const params = action==="fan_control" ? {speed} : {};
+  const body = {device_id:dev, action, params};
+  if (currentEdge) body.edge_id = currentEdge;
+  fetch("/api/commands", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify(body)
+  }).then(r=>r.json()).then(d=>{
+    document.getElementById("cmdresult").textContent = "已下发: " + JSON.stringify(d);
+    addLog("下发指令 " + dev + "/" + action + " => " + JSON.stringify(d), "cmdack");
+  });
+}
+fetchEdges();
+setInterval(fetchLatest, 5000);
+setInterval(fetchDevices, 8000);
+</script>
+</body>
+</html>

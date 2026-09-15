@@ -1,0 +1,220 @@
+{
+  "duration_s": 638.4,
+  "log_path": "C:\\Users\\李向阳\\AppData\\Local\\iot-monitor\\deployment_log.md",
+  "log_on_c_drive": true,
+  "start_log_bytes": 49707,
+  "final_log_bytes": 97588,
+  "log_growth_bytes": 47881,
+  "max_mem_mb": 213.7,
+  "min_mem_mb": 211.5,
+  "final_mem_mb": 213.7,
+  "total_disconnects": 0,
+  "disconnect_deltas": [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "all_health_ok": true,
+  "all_metrics_ok": true,
+  "cmdack_results": [
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success",
+    "success"
+  ],
+  "orphans_after_stop": "ALL CLEAR",
+  "samples": [
+    {
+      "t": 0.0,
+      "mem_mb": 211.6,
+      "log_bytes": 49707,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 34.8,
+      "mem_mb": 211.9,
+      "log_bytes": 52465,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 68.1,
+      "mem_mb": 211.5,
+      "log_bytes": 54597,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 101.6,
+      "mem_mb": 211.7,
+      "log_bytes": 58092,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 134.0,
+      "mem_mb": 211.7,
+      "log_bytes": 59751,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 168.1,
+      "mem_mb": 211.7,
+      "log_bytes": 62982,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 200.8,
+      "mem_mb": 211.8,
+      "log_bytes": 65282,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 234.2,
+      "mem_mb": 211.9,
+      "log_bytes": 68142,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 266.7,
+      "mem_mb": 211.9,
+      "log_bytes": 69633,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 300.3,
+      "mem_mb": 213.2,
+      "log_bytes": 73033,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 332.4,
+      "mem_mb": 213.2,
+      "log_bytes": 74525,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 366.0,
+      "mem_mb": 213.3,
+      "log_bytes": 77617,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 398.3,
+      "mem_mb": 213.2,
+      "log_bytes": 79111,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 432.0,
+      "mem_mb": 213.3,
+      "log_bytes": 82619,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 464.2,
+      "mem_mb": 213.3,
+      "log_bytes": 84928,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 497.9,
+      "mem_mb": 213.3,
+      "log_bytes": 87520,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 530.1,
+      "mem_mb": 213.3,
+      "log_bytes": 89181,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    },
+    {
+      "t": 563.7,
+      "mem_mb": 213.4,
+      "log_bytes": 92423,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "skip"
+    },
+    {
+      "t": 596.0,
+      "mem_mb": 213.7,
+      "log_bytes": 94181,
+      "disconnects": 0,
+      "health": "ok",
+      "has_metrics": true,
+      "cmdack": "success"
+    }
+  ]
+}

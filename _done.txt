@@ -1,0 +1,15 @@
+﻿FAIL: _check.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _clean.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _clean2.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _final.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _diag.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _pids.txt -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+FAIL: _verify.py -> [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
+--- remaining _* ---
+LEFT: _check.txt
+LEFT: _clean.txt
+LEFT: _clean2.txt
+LEFT: _diag.txt
+LEFT: _final.txt
+LEFT: _pids.txt
+LEFT: _verify.py
