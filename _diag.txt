@@ -1,7 +1,0 @@
-﻿FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion
-FAIL:  -> RuntimeException: [safe-delete][SAFE_DELETE_BULK_GUARD_ERROR] bulk delete guard blocked deletion

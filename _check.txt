@@ -1,3 +1,0 @@
-﻿NO _smoke temp files found
---- orphan process check ---
-ALL CLEAR - no iot-monitor python processes

@@ -16,3 +16,4 @@ _pids.txt
 .DS_Store
 Thumbs.db
 *.swp
+_chat_smoke.out

@@ -11,14 +11,16 @@ Runs in the cloud (here: localhost). Responsibilities:
 SQLite stands in for the production TSDB (InfluxDB/TDengine/IoTDB) so the
 system runs with zero native installs; the ingestion interface is unchanged.
 """
+import collections
 import json
 import logging
 import queue
 import sqlite3
 import threading
 import time
+import urllib.request
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from flask import Flask, Response, request, jsonify, send_from_directory
 import paho.mqtt.client as mqtt
@@ -40,6 +42,10 @@ commands_state = {}               # command_id -> dict
 sse_subscribers = []              # list of queue.Queue for SSE fan-out
 sse_lock = threading.Lock()
 STATE_LOCK = threading.Lock()     # guards registry/latest/edges (ingest + Flask + sweep threads)
+
+# AI chat assistant: in-process conversation history (last 20 messages = 10 rounds).
+# Process memory only — no DB, no multi-session, cleared on restart.
+chat_history = collections.deque(maxlen=20)
 
 
 def init_db():
@@ -435,6 +441,159 @@ def stream():
             except queue.Empty:
                 yield ": keepalive\n\n"
     return Response(gen(), mimetype="text/event-stream")
+
+
+# ----------------------------------------------------------------------------
+# AI chat assistant (cloud-side)
+# ----------------------------------------------------------------------------
+CHAT_SYSTEM_PROMPT = (
+    "你是环境监测系统的 AI 助手，用简体中文回答，简洁清楚，不超过 300 字。"
+    "请区分两类问题：\n"
+    "1) 本系统数据类问题（温度、湿度、光照、告警、设备状态、趋势等）：必须严格依据下方『数据快照』作答；"
+    "如果快照里没有相关信息，直接说不知道，不要编造。\n"
+    "2) 通用问题（穿衣、出行、生活建议、概念解释、常识问答等）：正常回答即可；"
+    "若结合快照里的当前数据能让建议更贴合（例如根据当前温度推荐穿什么、判断是否适合户外活动），可以自然地引用，"
+    "但不要为了凑数据而硬塞无关读数。\n"
+    "无论哪类问题，都不要编造快照之外的数值。"
+)
+
+
+def build_chat_snapshot():
+    """Compact data snapshot for the prompt: latest readings + last-10min stats + alert counts.
+    Deliberately NOT the full telemetry history — just these three parts."""
+    with STATE_LOCK:
+        latest_items = [f"{eid}/{dev}/{metric}={v.get('value')}{v.get('unit', '')}"
+                        for (eid, dev, metric), v in latest.items()]
+    cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    with DB_LOCK:
+        rows = db.execute(
+            "SELECT metric, AVG(value), MIN(value), MAX(value) FROM telemetry WHERE ts>=? GROUP BY metric",
+            (cutoff,)).fetchall()
+    agg = [f"{r[0]}: 近10分钟 均值={round(r[1], 2)} 最小={round(r[2], 2)} 最大={round(r[3], 2)}"
+           for r in rows]
+    with STATE_LOCK:
+        alert_items = [f"{eid}: {c} 次" for eid, c in alert_counts.items()]
+    parts = [
+        "最新读数:\n" + ("\n".join(latest_items) if latest_items else "(暂无)"),
+        "近10分钟统计:\n" + ("\n".join(agg) if agg else "(暂无)"),
+        "各边缘告警计数:\n" + ("\n".join(alert_items) if alert_items else "(暂无)"),
+    ]
+    return "\n\n".join(parts)
+
+
+def chat_llm(messages):
+    """Call an OpenAI-compatible /chat/completions endpoint (Ollama serves the same).
+    Mirrors edge_gateway.edge_llm_infer: stdlib urllib only, 60s timeout, no requests."""
+    base = config.LLM_BASE_URL.rstrip("/")
+    url = base + "/chat/completions"
+    payload = {"model": config.LLM_MODEL or "local-model",
+               "messages": messages, "stream": False, "temperature": 0.3}
+    data = json.dumps(payload).encode("utf-8")
+    headers = {"Content-Type": "application/json"}
+    if config.LLM_API_KEY:
+        headers["Authorization"] = "Bearer " + config.LLM_API_KEY
+    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=60) as r:
+        resp = json.loads(r.read().decode("utf-8"))
+    return resp["choices"][0]["message"]["content"].strip()
+
+
+def chat_local_rule(question):
+    """Rule-based fallback answer from current readings + threshold. Used when no LLM is
+    configured or the LLM call fails. Returns a short Chinese sentence grounded in real data."""
+    q = (question or "")
+    ql = q.lower()
+    thr = config.TEMP_ALERT_THRESHOLD
+    with STATE_LOCK:
+        lk = dict(latest)
+        ac = dict(alert_counts)
+
+    def vals(metric):
+        return [((eid, dev), v) for (eid, dev, m), v in lk.items() if m == metric]
+
+    if ("温度" in q) or ("temperature" in ql):
+        items = vals("temperature")
+        if not items:
+            return "暂时没有收到温度遥测数据。"
+        lines = [f"{eid}/{dev}={v['value']}{v.get('unit', '')}" for (eid, dev), v in items]
+        return "当前温度读数：\n" + "\n".join(lines) + f"\n（告警阈值为 {thr}°C）"
+    if ("湿度" in q) or ("humidity" in ql):
+        items = vals("humidity")
+        if not items:
+            return "暂时没有收到湿度遥测数据。"
+        cutoff = (datetime.now(timezone.utc) - timedelta(minutes=10)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        with DB_LOCK:
+            rows = db.execute(
+                "SELECT device_id, AVG(value), MIN(value), MAX(value) FROM telemetry "
+                "WHERE metric='humidity' AND ts>=? GROUP BY device_id", (cutoff,)).fetchall()
+        if rows:
+            st = "\n".join(f"{r[0]}: 均值{round(r[1], 1)} 最小{round(r[2], 1)} 最大{round(r[3], 1)} %RH"
+                          for r in rows)
+            return "最近10分钟湿度：\n" + st
+        return "暂无近10分钟湿度统计数据。"
+    if ("光照" in q) or ("light" in ql):
+        items = vals("light")
+        if not items:
+            return "暂时没有收到光照遥测数据。"
+        lines = [f"{eid}/{dev}={v['value']}{v.get('unit', '')}" for (eid, dev), v in items]
+        return "当前光照读数：\n" + "\n".join(lines)
+    if ("报警" in q) or ("告警" in q) or ("alert" in ql) or ("为什么" in q):
+        if not ac:
+            return "目前没有收到任何告警。"
+        lines = [f"{eid}: {c} 次" for eid, c in ac.items()]
+        over = [f"{eid}/{dev}={v['value']}{v.get('unit', '')}"
+                for (eid, dev), v in vals("temperature") if v["value"] > thr]
+        extra = ("\n超过阈值(>%s°C)的温度点：\n" % thr + "\n".join(over)) if over \
+            else "\n当前温度均在阈值内。"
+        return "各边缘告警计数：\n" + "\n".join(lines) + extra
+    # Generic fallback: the question did not match any data keyword above.
+    if not config.LLM_BASE_URL:
+        # No model configured -> be explicit that only data questions are supported,
+        # still surface current readings, and suggest example questions.
+        if not lk:
+            return ("当前未接入大模型，我只能回答环境数据类问题。\n"
+                    "目前也还没有收到任何遥测数据，请确认边缘网关已启动并正常上报。\n"
+                    "你可以试着问我：\"现在温度多少\"、\"为什么报警\"。")
+        lines = [f"{eid}/{dev}/{m}={v['value']}{v.get('unit', '')}" for (eid, dev, m), v in lk.items()]
+        return ("当前未接入大模型，我只能回答环境数据类问题。以下是当前最新读数：\n"
+                + "\n".join(lines)
+                + "\n你可以试着问我：\"现在温度多少\"、\"为什么报警\"。")
+    # Model configured but we landed here (e.g. LLM call failed) -> just show readings.
+    if not lk:
+        return "暂时没有收到任何遥测数据，请确认边缘网关已启动并正常上报。"
+    lines = [f"{eid}/{dev}/{m}={v['value']}{v.get('unit', '')}" for (eid, dev, m), v in lk.items()]
+    return "当前最新读数：\n" + "\n".join(lines)
+
+
+@app.route("/api/chat", methods=["POST"])
+def api_chat():
+    body = request.get_json(force=True, silent=True) or {}
+    question = (body.get("question") or "").strip()
+    if not question:
+        return jsonify({"error": "question is required"}), 400
+
+    answer, model = "", "local-rule"
+    if config.LLM_BASE_URL:
+        try:
+            snapshot = build_chat_snapshot()
+            messages = [
+                {"role": "system", "content": CHAT_SYSTEM_PROMPT + "\n\n当前数据快照：\n" + snapshot},
+                *list(chat_history),
+                {"role": "user", "content": question},
+            ]
+            answer = chat_llm(messages)
+            model = config.LLM_MODEL or "local-model"
+        except Exception as e:
+            logger.warning("chat LLM failed (%s); falling back to local rule", e)
+            answer = chat_local_rule(question)
+            model = "local-rule"
+    else:
+        answer = chat_local_rule(question)
+        model = "local-rule"
+
+    chat_history.append({"role": "user", "content": question})
+    chat_history.append({"role": "assistant", "content": answer})
+    return jsonify({"answer": answer, "model": model, "ts": now_iso()})
 
 
 # ----------------------------------------------------------------------------

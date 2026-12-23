@@ -8,6 +8,41 @@ import os
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent
+
+
+def _load_dotenv(path=None):
+    """Load a .env file into os.environ using only the standard library.
+
+    - Only fills missing keys (os.environ.setdefault) so a real environment
+      variable always wins over the file.
+    - Skips blank lines, comments (starting with '#') and malformed lines
+      that contain no '='.
+    - Strips surrounding whitespace and matching single/double quotes from
+      both key and value (standard dotenv behaviour; keys never contain quotes).
+    - A missing file is silently ignored (safe for localhost demo defaults).
+    """
+    p = path or (BASE_DIR / ".env")
+    if not os.path.exists(p):
+        return
+    with open(p, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            k, v = line.split("=", 1)
+            k = k.strip()
+            v = v.strip()
+            if not k:  # malformed line like "=value"
+                continue
+            if len(v) >= 2 and v[0] == v[-1] and v[0] in ("'", '"'):
+                v = v[1:-1]
+            os.environ.setdefault(k, v)
+
+
+# Read .env at import time so every component (broker / edge / cloud / orchestrator)
+# sees the same configuration without needing to set real environment variables.
+_load_dotenv()
+
 DATA_DIR = Path(r"C:/Users/李向阳/AppData/Local/iot-monitor/data")
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -33,6 +68,13 @@ DB_PATH = os.getenv("DB_PATH", str(DATA_DIR / "cloud.db"))
 # Optional: local LLM endpoint (Ollama). If empty, edge uses a built-in heuristic LLM.
 EDGE_LLM_BASE_URL = os.getenv("EDGE_LLM_BASE_URL", "")   # e.g. http://127.0.0.1:11434
 EDGE_LLM_MODEL = os.getenv("EDGE_LLM_MODEL", "")
+
+# Cloud-side AI chat assistant LLM (OpenAI-compatible /chat/completions; Ollama serves the
+# same endpoint). All empty -> assistant answers with a rule-based local fallback (no model
+# needed for demo). LLM_BASE_URL is the base, e.g. http://127.0.0.1:11434/v1 or an online API.
+LLM_BASE_URL = os.getenv("LLM_BASE_URL", "")
+LLM_API_KEY = os.getenv("LLM_API_KEY", "")
+LLM_MODEL = os.getenv("LLM_MODEL", "")
 
 # MQTT topics (built from namespace)
 def t_edge_batch(edge_id=EDGE_ID):

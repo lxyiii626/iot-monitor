@@ -18,7 +18,7 @@
   .charts { display:grid; grid-template-columns:1fr 1fr 1fr; gap:12px; }
   .chart { height:230px; }
   .side h3 { margin:6px 0 10px; font-size:14px; color:var(--accent); }
-  #log { height:520px; overflow:auto; font-size:12px; line-height:1.6; }
+  #log { height:380px; overflow:auto; font-size:12px; line-height:1.6; }
   .ev { border-bottom:1px solid #334155; padding:6px 0; }
   .ev.alert { color:var(--warn); }
   .ev.llm { color:#a78bfa; }
@@ -32,6 +32,14 @@
   .metric .v { font-size:22px; font-weight:700; }
   .metric .l { font-size:12px; color:#94a3b8; }
   .modelcard { background:#0f172a; border:1px solid #334155; border-radius:10px; padding:8px 12px; font-size:12px; margin-top:10px; }
+  .aichat { margin-top:14px; border-top:1px solid #334155; padding-top:12px; }
+  #chatlog { height:300px; overflow:auto; font-size:13px; line-height:1.6; display:flex; flex-direction:column; gap:6px; }
+  .chatmsg { max-width:85%; padding:8px 10px; border-radius:10px; white-space:pre-wrap; word-break:break-word; }
+  .chatmsg.user { align-self:flex-end; background:var(--accent); color:#06283d; }
+  .chatmsg.bot { align-self:flex-start; background:#334155; color:var(--txt); }
+  .chatinput { display:flex; gap:8px; margin-top:8px; }
+  .chatinput input { flex:1; background:#0f172a; color:var(--txt); border:1px solid #334155; border-radius:8px; padding:8px; }
+  .chatinput button:disabled { opacity:.6; cursor:default; }
 </style>
 </head>
 <body>
@@ -60,6 +68,14 @@
       <button onclick="sendCmd()">下发指令</button>
     </div>
     <div id="cmdresult" style="margin-top:8px;font-size:12px;color:#94a3b8"></div>
+    <div class="aichat">
+      <h3>AI 对话助手</h3>
+      <div id="chatlog"></div>
+      <div class="chatinput">
+        <input id="chatq" placeholder="问点什么，例如：现在温度多少？" onkeydown="if(event.key==='Enter')sendChat()" />
+        <button id="chatsend" onclick="sendChat()">发送</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -208,6 +224,38 @@ function sendCmd(){
 fetchEdges();
 setInterval(fetchLatest, 5000);
 setInterval(fetchDevices, 8000);
+
+// ---- AI chat assistant (in-page memory only; refresh clears it) ----
+const chatLogEl = document.getElementById("chatlog");
+function addChat(role, text){
+  const d = document.createElement("div");
+  d.className = "chatmsg " + (role === "user" ? "user" : "bot");
+  d.textContent = text;
+  chatLogEl.appendChild(d);
+  while (chatLogEl.childElementCount > 50) chatLogEl.removeChild(chatLogEl.firstChild);
+  chatLogEl.scrollTop = chatLogEl.scrollHeight;
+}
+function sendChat(){
+  const inp = document.getElementById("chatq");
+  const q = inp.value.trim();
+  if (!q) return;
+  addChat("user", q);
+  inp.value = "";
+  const btn = document.getElementById("chatsend");
+  btn.disabled = true;
+  btn.textContent = "思考中…";
+  fetch("/api/chat", {
+    method:"POST", headers:{"Content-Type":"application/json"},
+    body: JSON.stringify({question:q})
+  }).then(r=>r.json()).then(d=>{
+    addChat("bot", d.answer || "(无回答)");
+  }).catch(e=>{
+    addChat("bot", "请求失败：" + e);
+  }).finally(()=>{
+    btn.disabled = false;
+    btn.textContent = "发送";
+  });
+}
 </script>
 </body>
 </html>
