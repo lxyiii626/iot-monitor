@@ -14,6 +14,12 @@ Cloud-edge IoT environmental monitoring system built with Python: MQTT telemetry
 - **编排与自愈**（`run_system.py`）：依赖检查/安装、端口仲裁、按序拉起 broker/cloud/edge、健康门禁、自愈重启；`Ctrl+C` 优雅退出并清理子进程。
 - **测试**：`pytest` 覆盖复合键隔离、聚合分页、模型下发、离线清扫、阈值热更新等（4 个测试文件，15 个用例）。
 
+## 界面截图
+
+![实时监控大屏与 AI 对话助手](docs/dashboard.png)
+
+> 实时温/湿/光曲线、事件流、远程指令下发与 AI 对话助手（示例：向 `DEV-F01` 下发风机指令，并向助手询问当前温度）。
+
 ## 架构
 
 ```
